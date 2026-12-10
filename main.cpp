@@ -1,0 +1,91 @@
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <deque>
+#include <string>
+#include <sstream>
+#include <iomanip>
+#include <algorithm>
+#include <cmath>
+#include <climits>
+#include <limits>
+
+using namespace std;
+struct Process{
+    char name;
+    int arrival;
+    int service;
+    int remaining;
+    int finish = -1;
+    int firstStart = -1;
+    int priority = 0;
+};
+struct Policy{
+    int number;
+    int parameter = 0;
+};
+struct Result{
+    Policy policy;
+    vector<Process> processes;
+    vector<string> timeline;
+};
+
+vector<Process> originalProcesses;
+vector<Policy> policies;
+vector<Result> results;
+
+string mode;
+int lastInstant;
+int processCount;
+
+vector<string> split(const string& line, char delimiter){
+    vector<string> parts;
+    string item;
+    stringstream ss(line);
+    
+    while(getline(ss, item, delimiter)){
+        size_t first = item.find_first_not_of(" \t\r");
+        size_t last = item.find_last_not_of(" \t\r");
+
+        if(first == string::npos)
+            parts.push_back("");
+        else
+            parts.push_back(item.substr(first, last - first+1));
+    }
+    return parts;
+}
+
+vector<Process> makeProcesses(){
+    vector<Process> p = originalProcesses;
+
+    for (auto& process:p){
+        process.remaining = process.service;
+        process.finish = -1;
+        process.firstStart - -1;
+        process.priority = process.service;
+    }
+    return p;
+}
+
+void addReadyMarks(vector<Process>& p, string& column, int time, int runningIndex){
+    for(int i = 0; i<(int)p.size(); i++){
+        if(i==runningIndex){
+            column[i] = '*';
+        }
+        else if (p[i].arrival <= time && p[i].remaining > 0){
+            column[i] = '.';
+        }
+    }
+}
+
+bool allFinished(const vector<Process>& p){
+    for (const auto& process:p){
+        if (process.remaining > 0)
+            return false;
+    }
+    return true;
+}
+
+void saveColumn(vector<string>& timeline, const string& column){
+    timeline.push_back(column);
+}
