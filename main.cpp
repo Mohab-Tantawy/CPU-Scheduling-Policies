@@ -279,3 +279,48 @@ Result runSRT(Policy policy)
     }
     return {policy, p, timeline};
 }
+
+// 5. HRRN
+Result runHRRN(Policy policy)
+{
+    vector<Process> p = makeProcesses();
+    vector<string> timeline;
+    int current = -1;
+
+    for (int t = 0; t < lastInstant; t++)
+    {
+        if (current == -1 || p[current].remaining == 0)
+        {
+            current = -1;
+            double bestRatio = -1.0;
+            
+            for (int i = 0; i < processCount; i++)
+            {
+                if (p[i].arrival <= t && p[i].remaining > 0)
+                {
+                    int waiting = t-p[i].arrival;
+                    double ratio = (double)(waiting + p[i].service)/p[i].service;
+                    if (ratio > bestRatio){
+                        bestRatio = ratio;
+                        current = i;
+                    }
+                }
+            }
+        }
+
+        string column(processCount, ' ');
+        addReadyMarks(p, column, t, current);
+
+        if (current != -1)
+        {
+            if (p[current].firstStart == -1)
+                p[current].firstStart = t;
+            p[current].remaining--;
+
+            if (p[current].remaining == 0)
+                p[current].finish = t + 1;
+        }
+        saveColumn(timeline, column);
+    }
+    return {policy, p, timeline};
+}
