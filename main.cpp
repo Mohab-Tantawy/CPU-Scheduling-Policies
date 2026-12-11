@@ -324,3 +324,89 @@ Result runHRRN(Policy policy)
     }
     return {policy, p, timeline};
 }
+
+// 6 and 7. feedback
+Result runFeedback(Policy policy) {
+    vector<Process> p = makeProcesses();
+    vector<string> timeline;
+
+    const int LEVELS = 32;
+    vector<deque<int>> queues(LEVELS);
+
+    int current = -1;
+    int currentLevel = 0;
+    int usedQuantum = 0;
+
+    auto quantumForLevel = [&](int level) {
+        if (policy.number == 6)
+            return 1;
+
+        // Avoid overflow for unusually large levels.
+        return (int)min((long long)INT_MAX,
+                        1LL << min(level, 30));
+    };
+
+    for (int t = 0; t < lastInstant; t++) {
+        // New processes always enter the top queue.
+        for (int i = 0; i < processCount; i++) {
+            if (p[i].arrival == t && p[i].remaining > 0)
+                queues[0].push_back(i);
+        }
+
+        // A process in a lower queue is interrupted by a higher queue.
+        if (current != -1) {
+            bool higherQueueReady = false;
+
+            for (int level = 0; level < currentLevel; level++) {
+                if (!queues[level].empty()) {
+                    higherQueueReady = true;
+                    break;
+                }
+            }
+
+            if (higherQueueReady) {
+                queues[currentLevel].push_front(current);
+                current = -1;
+                usedQuantum = 0;
+            }
+        }
+
+        if (current == -1) {
+            for (int level = 0; level < LEVELS; level++) {
+                if (!queues[level].empty()) {
+                    current = queues[level].front();
+                    queues[level].pop_front();
+                    currentLevel = level;
+                    usedQuantum = 0;
+                    break;
+                }
+            }
+        }
+
+        string column(processCount, ' ');
+        addReadyMarks(p, column, t, current);
+
+        if (current != -1) {
+            if (p[current].firstStart == -1)
+                p[current].firstStart = t;
+
+            p[current].remaining--;
+            usedQuantum++;
+
+            if (p[current].remaining == 0) {
+                p[current].finish = t + 1;
+                current = -1;
+                usedQuantum = 0;
+            } else if (usedQuantum == quantumForLevel(currentLevel)) {
+                int nextLevel = min(currentLevel + 1, LEVELS - 1);
+                queues[nextLevel].push_back(current);
+                current = -1;
+                usedQuantum = 0;
+            }
+        }
+
+        saveColumn(timeline, column);
+    }
+
+    return {policy, p, timeline};
+}
