@@ -68,7 +68,7 @@ vector<Process> makeProcesses()
     {
         process.remaining = process.service;
         process.finish = -1;
-        process.firstStart - -1;
+        process.firstStart = -1;
         process.priority = process.service;
     }
     return p;
@@ -293,14 +293,15 @@ Result runHRRN(Policy policy)
         {
             current = -1;
             double bestRatio = -1.0;
-            
+
             for (int i = 0; i < processCount; i++)
             {
                 if (p[i].arrival <= t && p[i].remaining > 0)
                 {
-                    int waiting = t-p[i].arrival;
-                    double ratio = (double)(waiting + p[i].service)/p[i].service;
-                    if (ratio > bestRatio){
+                    int waiting = t - p[i].arrival;
+                    double ratio = (double)(waiting + p[i].service) / p[i].service;
+                    if (ratio > bestRatio)
+                    {
                         bestRatio = ratio;
                         current = i;
                     }
@@ -326,7 +327,8 @@ Result runHRRN(Policy policy)
 }
 
 // 6 and 7. feedback
-Result runFeedback(Policy policy) {
+Result runFeedback(Policy policy)
+{
     vector<Process> p = makeProcesses();
     vector<string> timeline;
 
@@ -337,7 +339,8 @@ Result runFeedback(Policy policy) {
     int currentLevel = 0;
     int usedQuantum = 0;
 
-    auto quantumForLevel = [&](int level) {
+    auto quantumForLevel = [&](int level)
+    {
         if (policy.number == 6)
             return 1;
 
@@ -346,34 +349,43 @@ Result runFeedback(Policy policy) {
                         1LL << min(level, 30));
     };
 
-    for (int t = 0; t < lastInstant; t++) {
+    for (int t = 0; t < lastInstant; t++)
+    {
         // New processes always enter the top queue.
-        for (int i = 0; i < processCount; i++) {
+        for (int i = 0; i < processCount; i++)
+        {
             if (p[i].arrival == t && p[i].remaining > 0)
                 queues[0].push_back(i);
         }
 
         // A process in a lower queue is interrupted by a higher queue.
-        if (current != -1) {
+        if (current != -1)
+        {
             bool higherQueueReady = false;
 
-            for (int level = 0; level < currentLevel; level++) {
-                if (!queues[level].empty()) {
+            for (int level = 0; level < currentLevel; level++)
+            {
+                if (!queues[level].empty())
+                {
                     higherQueueReady = true;
                     break;
                 }
             }
 
-            if (higherQueueReady) {
+            if (higherQueueReady)
+            {
                 queues[currentLevel].push_front(current);
                 current = -1;
                 usedQuantum = 0;
             }
         }
 
-        if (current == -1) {
-            for (int level = 0; level < LEVELS; level++) {
-                if (!queues[level].empty()) {
+        if (current == -1)
+        {
+            for (int level = 0; level < LEVELS; level++)
+            {
+                if (!queues[level].empty())
+                {
                     current = queues[level].front();
                     queues[level].pop_front();
                     currentLevel = level;
@@ -386,18 +398,22 @@ Result runFeedback(Policy policy) {
         string column(processCount, ' ');
         addReadyMarks(p, column, t, current);
 
-        if (current != -1) {
+        if (current != -1)
+        {
             if (p[current].firstStart == -1)
                 p[current].firstStart = t;
 
             p[current].remaining--;
             usedQuantum++;
 
-            if (p[current].remaining == 0) {
+            if (p[current].remaining == 0)
+            {
                 p[current].finish = t + 1;
                 current = -1;
                 usedQuantum = 0;
-            } else if (usedQuantum == quantumForLevel(currentLevel)) {
+            }
+            else if (usedQuantum == quantumForLevel(currentLevel))
+            {
                 int nextLevel = min(currentLevel + 1, LEVELS - 1);
                 queues[nextLevel].push_back(current);
                 current = -1;
@@ -411,8 +427,9 @@ Result runFeedback(Policy policy) {
     return {policy, p, timeline};
 }
 
-//8. Aging
-Result runAging(Policy policy) {
+// 8. Aging
+Result runAging(Policy policy)
+{
     vector<Process> p = makeProcesses();
     vector<string> timeline;
 
@@ -421,33 +438,40 @@ Result runAging(Policy policy) {
     int q = max(1, policy.parameter);
     int lastSelected = -1;
 
-    for (int t = 0; t < lastInstant; t++) {
+    for (int t = 0; t < lastInstant; t++)
+    {
         // Choose a new process whenever the previous time slice ends.
-        if (current == -1) {
+        if (current == -1)
+        {
             if (lastSelected != -1 && p[lastSelected].remaining > 0)
                 p[lastSelected].priority = p[lastSelected].service;
 
             // Waiting processes become more important by one priority point.
-            for (int i = 0; i < processCount; i++) {
+            for (int i = 0; i < processCount; i++)
+            {
                 if (p[i].arrival <= t && p[i].remaining > 0 &&
-                    i != lastSelected) {
+                    i != lastSelected)
+                {
                     p[i].priority++;
                 }
             }
 
             int highestPriority = numeric_limits<int>::min();
 
-            for (int i = 0; i < processCount; i++) {
+            for (int i = 0; i < processCount; i++)
+            {
                 if (p[i].arrival <= t && p[i].remaining > 0)
                     highestPriority = max(highestPriority, p[i].priority);
             }
 
             // Start searching after the last process to rotate equal priorities.
-            for (int offset = 1; offset <= processCount; offset++) {
+            for (int offset = 1; offset <= processCount; offset++)
+            {
                 int i = (lastSelected + offset + processCount) % processCount;
 
                 if (p[i].arrival <= t && p[i].remaining > 0 &&
-                    p[i].priority == highestPriority) {
+                    p[i].priority == highestPriority)
+                {
                     current = i;
                     break;
                 }
@@ -460,19 +484,23 @@ Result runAging(Policy policy) {
         string column(processCount, ' ');
         addReadyMarks(p, column, t, current);
 
-        if (current != -1) {
+        if (current != -1)
+        {
             if (p[current].firstStart == -1)
                 p[current].firstStart = t;
 
             p[current].remaining--;
             usedQuantum++;
 
-            if (p[current].remaining == 0) {
+            if (p[current].remaining == 0)
+            {
                 p[current].finish = t + 1;
                 lastSelected = current;
                 current = -1;
                 usedQuantum = 0;
-            } else if (usedQuantum == q) {
+            }
+            else if (usedQuantum == q)
+            {
                 lastSelected = current;
                 current = -1;
                 usedQuantum = 0;
@@ -485,35 +513,57 @@ Result runAging(Policy policy) {
     return {policy, p, timeline};
 }
 
-string policyName(const Policy& policy) {
-    switch (policy.number) {
-        case 1: return "FCFS";
-        case 2: return "RR-" + to_string(policy.parameter);
-        case 3: return "SPN";
-        case 4: return "SRT";
-        case 5: return "HRRN";
-        case 6: return "FB-1";
-        case 7: return "FB-2i";
-        case 8: return "Aging-" + to_string(policy.parameter);
-        default: return "Unknown";
+string policyName(const Policy &policy)
+{
+    switch (policy.number)
+    {
+    case 1:
+        return "FCFS";
+    case 2:
+        return "RR-" + to_string(policy.parameter);
+    case 3:
+        return "SPN";
+    case 4:
+        return "SRT";
+    case 5:
+        return "HRRN";
+    case 6:
+        return "FB-1";
+    case 7:
+        return "FB-2i";
+    case 8:
+        return "Aging-" + to_string(policy.parameter);
+    default:
+        return "Unknown";
     }
 }
 
-Result runPolicy(const Policy& policy) {
-    switch (policy.number) {
-        case 1: return runFCFS(policy);
-        case 2: return runRR(policy);
-        case 3: return runSPN(policy);
-        case 4: return runSRT(policy);
-        case 5: return runHRRN(policy);
-        case 6:
-        case 7: return runFeedback(policy);
-        case 8: return runAging(policy);
-        default: return {policy, makeProcesses(), {}};
+Result runPolicy(const Policy &policy)
+{
+    switch (policy.number)
+    {
+    case 1:
+        return runFCFS(policy);
+    case 2:
+        return runRR(policy);
+    case 3:
+        return runSPN(policy);
+    case 4:
+        return runSRT(policy);
+    case 5:
+        return runHRRN(policy);
+    case 6:
+    case 7:
+        return runFeedback(policy);
+    case 8:
+        return runAging(policy);
+    default:
+        return {policy, makeProcesses(), {}};
     }
 }
 
-void printTrace() {
+void printTrace()
+{
     // . = ready process
     // * = running process
     // blank = not ready process
@@ -522,10 +572,12 @@ void printTrace() {
         cout << setw(3) << t;
     cout << "\n";
 
-    for (const auto& result : results) {
+    for (const auto &result : results)
+    {
         cout << policyName(result.policy) << "\n";
 
-        for (int i = 0; i < processCount; i++) {
+        for (int i = 0; i < processCount; i++)
+        {
             cout << originalProcesses[i].name << "   ";
 
             for (int t = 0; t < lastInstant; t++)
@@ -536,18 +588,22 @@ void printTrace() {
     }
 }
 
-void printStats() {
+void printStats()
+{
     cout << fixed << setprecision(2);
 
-    for (const auto& result : results) {
-        cout << "\n" << policyName(result.policy) << "\n";
+    for (const auto &result : results)
+    {
+        cout << "\n"
+             << policyName(result.policy) << "\n";
         cout << "Process  Arrival  Service  Finish  Turnaround  NormTurn\n";
 
         double totalTurnaround = 0.0;
         double totalNormTurn = 0.0;
         int completed = 0;
 
-        for (const auto& p : result.processes) {
+        for (const auto &p : result.processes)
+        {
             if (p.finish == -1)
                 continue;
 
@@ -566,7 +622,8 @@ void printStats() {
             completed++;
         }
 
-        if (completed > 0) {
+        if (completed > 0)
+        {
             cout << "Average";
             cout << setw(35) << totalTurnaround / completed
                  << setw(10) << totalNormTurn / completed << "\n";
@@ -574,7 +631,8 @@ void printStats() {
     }
 }
 
-int main() {
+int main()
+{
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
 
@@ -590,7 +648,8 @@ int main() {
 
     vector<string> policyParts = split(line, ',');
 
-    for (const string& part : policyParts) {
+    for (const string &part : policyParts)
+    {
         if (part.empty())
             continue;
 
@@ -606,7 +665,8 @@ int main() {
         return 0;
 
     // read process information.
-    for (int i = 0; i < processCount; i++) {
+    for (int i = 0; i < processCount; i++)
+    {
         string processLine;
         cin >> processLine;
 
@@ -625,7 +685,7 @@ int main() {
         originalProcesses.push_back(p);
     }
 
-    for (const Policy& policy : policies)
+    for (const Policy &policy : policies)
         results.push_back(runPolicy(policy));
 
     if (mode == "trace")
