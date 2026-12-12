@@ -1,4 +1,5 @@
-CC373 - Lab 6: CPU Scheduling
+# CPU-Scheduling-Policies
+
 Files
 `main.cpp`: C++ implementation of the scheduling algorithms.
 `Makefile`: builds the program and creates an executable named `lab6`.
