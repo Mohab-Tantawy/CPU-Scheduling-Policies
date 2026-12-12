@@ -1,57 +1,49 @@
-#include <iostream>
-#include <vector>
-#include <queue>
-#include <deque>
-#include <string>
-#include <sstream>
-#include <iomanip>
 #include <algorithm>
-#include <cmath>
-#include <climits>
-#include <limits>
+#include <cstdio>
+#include <deque>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
 
 using namespace std;
+
 struct Process
 {
     char name;
     int arrival;
     int service;
     int remaining;
-    int finish = -1;
-    int firstStart = -1;
-    int priority = 0;
+    int finish;
 };
+
 struct Policy
 {
     int number;
-    int parameter = 0;
+    int param;
 };
+
 struct Result
 {
     Policy policy;
-    vector<Process> processes;
+    vector<Process> procs;
     vector<string> timeline;
 };
 
 vector<Process> originalProcesses;
 vector<Policy> policies;
-vector<Result> results;
+int lastInstant = 0;
+int n = 0;
 
-string mode;
-int lastInstant;
-int processCount;
-
-vector<string> split(const string &line, char delimiter)
+vector<string> split(const string &text, char delim)
 {
     vector<string> parts;
     string item;
-    stringstream ss(line);
-
-    while (getline(ss, item, delimiter))
+    stringstream ss(text);
+    while (getline(ss, item, delim))
     {
-        size_t first = item.find_first_not_of(" \t\r");
-        size_t last = item.find_last_not_of(" \t\r");
-
+        size_t first = item.find_first_not_of(" \t\r\n");
+        size_t last = item.find_last_not_of(" \t\r\n");
         if (first == string::npos)
             parts.push_back("");
         else
@@ -60,467 +52,14 @@ vector<string> split(const string &line, char delimiter)
     return parts;
 }
 
-vector<Process> makeProcesses()
+string policyName(const Policy &p)
 {
-    vector<Process> p = originalProcesses;
-
-    for (auto &process : p)
-    {
-        process.remaining = process.service;
-        process.finish = -1;
-        process.firstStart = -1;
-        process.priority = process.service;
-    }
-    return p;
-}
-
-void addReadyMarks(vector<Process> &p, string &column, int time, int runningIndex)
-{
-    for (int i = 0; i < (int)p.size(); i++)
-    {
-        if (i == runningIndex)
-        {
-            column[i] = '*';
-        }
-        else if (p[i].arrival <= time && p[i].remaining > 0)
-        {
-            column[i] = '.';
-        }
-    }
-}
-
-bool allFinished(const vector<Process> &p)
-{
-    for (const auto &process : p)
-    {
-        if (process.remaining > 0)
-            return false;
-    }
-    return true;
-}
-
-void saveColumn(vector<string> &timeline, const string &column)
-{
-    timeline.push_back(column);
-}
-
-// 1.FCFS
-Result runFCFS(Policy policy)
-{
-    vector<Process> p = makeProcesses();
-    vector<string> timeline;
-    int current = -1;
-
-    for (int t = 0; t < lastInstant; t++)
-    {
-        if (current == -1 || p[current].remaining == 0)
-        {
-            current = -1;
-
-            for (int i = 0; i < processCount; i++)
-            {
-                if (p[i].arrival <= t && p[i].remaining > 0)
-                {
-                    current = i;
-                    break;
-                }
-            }
-        }
-        string column(processCount, ' ');
-        addReadyMarks(p, column, t, current);
-
-        if (current != -1)
-        {
-            if (p[current].firstStart == -1)
-                p[current].firstStart = t;
-            p[current].remaining--;
-
-            if (p[current].remaining == 0)
-                p[current].finish = t + 1;
-        }
-        saveColumn(timeline, column);
-    }
-    return {policy, p, timeline};
-}
-
-// 2.Round Robin
-Result runRR(Policy policy)
-{
-    vector<Process> p = makeProcesses();
-    vector<string> timeline;
-    queue<int> ready;
-    vector<bool> inQueue(processCount, false);
-
-    int current = -1;
-    int usedQuantum = 0;
-    int q = max(1, policy.parameter);
-
-    for (int t = 0; t < lastInstant; t++)
-    {
-        for (int i = 0; i < processCount; i++)
-        {
-            if (p[i].arrival == t && p[i].remaining > 0 && !inQueue[i] && i != current)
-            {
-                ready.push(i);
-                inQueue[i] = true;
-            }
-        }
-        if (current == -1 && !ready.empty())
-        {
-            current = ready.front();
-            ready.pop();
-            inQueue[current] = false;
-            usedQuantum = 0;
-        }
-
-        string column(processCount, ' ');
-        addReadyMarks(p, column, t, current);
-
-        if (current != -1)
-        {
-            if (p[current].firstStart == -1)
-                p[current].firstStart = t;
-            p[current].remaining--;
-            usedQuantum++;
-
-            if (p[current].remaining == 0)
-            {
-                p[current].finish = t + 1;
-                current = -1;
-                usedQuantum = 0;
-            }
-            else if (usedQuantum == q)
-            {
-                ready.push(current);
-                inQueue[current] = true;
-                current = -1;
-                usedQuantum = 0;
-            }
-        }
-        saveColumn(timeline, column);
-    }
-    return {policy, p, timeline};
-}
-
-// 3. SPN
-Result runSPN(Policy policy)
-{
-    vector<Process> p = makeProcesses();
-    vector<string> timeline;
-    int current = -1;
-
-    for (int t = 0; t < lastInstant; t++)
-    {
-        if (current == -1 || p[current].remaining == 0)
-        {
-            current = -1;
-            int best = numeric_limits<int>::max();
-
-            for (int i = 0; i < processCount; i++)
-            {
-                if (p[i].arrival <= t && p[i].remaining > 0 && p[i].service < best)
-                {
-                    best = p[i].service;
-                    current = i;
-                }
-            }
-        }
-        string column(processCount, ' ');
-        addReadyMarks(p, column, t, current);
-
-        if (current != -1)
-        {
-            if (p[current].firstStart == -1)
-                p[current].firstStart = t;
-            p[current].remaining--;
-
-            if (p[current].remaining == 0)
-                p[current].finish = t + 1;
-        }
-        saveColumn(timeline, column);
-    }
-    return {policy, p, timeline};
-}
-
-// 4. SRT
-
-Result runSRT(Policy policy)
-{
-    vector<Process> p = makeProcesses();
-    vector<string> timeline;
-
-    for (int t = 0; t < lastInstant; t++)
-    {
-        int current = -1;
-        int shortest = numeric_limits<int>::max();
-
-        for (int i = 0; i < processCount; i++)
-        {
-            if (p[i].arrival <= t && p[i].remaining > 0 && p[i].remaining < shortest)
-            {
-                shortest = p[i].remaining;
-                current = i;
-            }
-        }
-
-        string column(processCount, ' ');
-        addReadyMarks(p, column, t, current);
-
-        if (current != -1)
-        {
-            if (p[current].firstStart == -1)
-                p[current].firstStart = t;
-            p[current].remaining--;
-
-            if (p[current].remaining == 0)
-                p[current].finish = t + 1;
-        }
-        saveColumn(timeline, column);
-    }
-    return {policy, p, timeline};
-}
-
-// 5. HRRN
-Result runHRRN(Policy policy)
-{
-    vector<Process> p = makeProcesses();
-    vector<string> timeline;
-    int current = -1;
-
-    for (int t = 0; t < lastInstant; t++)
-    {
-        if (current == -1 || p[current].remaining == 0)
-        {
-            current = -1;
-            double bestRatio = -1.0;
-
-            for (int i = 0; i < processCount; i++)
-            {
-                if (p[i].arrival <= t && p[i].remaining > 0)
-                {
-                    int waiting = t - p[i].arrival;
-                    double ratio = (double)(waiting + p[i].service) / p[i].service;
-                    if (ratio > bestRatio)
-                    {
-                        bestRatio = ratio;
-                        current = i;
-                    }
-                }
-            }
-        }
-
-        string column(processCount, ' ');
-        addReadyMarks(p, column, t, current);
-
-        if (current != -1)
-        {
-            if (p[current].firstStart == -1)
-                p[current].firstStart = t;
-            p[current].remaining--;
-
-            if (p[current].remaining == 0)
-                p[current].finish = t + 1;
-        }
-        saveColumn(timeline, column);
-    }
-    return {policy, p, timeline};
-}
-
-// 6 and 7. feedback
-Result runFeedback(Policy policy)
-{
-    vector<Process> p = makeProcesses();
-    vector<string> timeline;
-
-    const int LEVELS = 32;
-    vector<deque<int>> queues(LEVELS);
-
-    int current = -1;
-    int currentLevel = 0;
-    int usedQuantum = 0;
-
-    auto quantumForLevel = [&](int level)
-    {
-        if (policy.number == 6)
-            return 1;
-
-        // Avoid overflow for unusually large levels.
-        return (int)min((long long)INT_MAX,
-                        1LL << min(level, 30));
-    };
-
-    for (int t = 0; t < lastInstant; t++)
-    {
-        // New processes always enter the top queue.
-        for (int i = 0; i < processCount; i++)
-        {
-            if (p[i].arrival == t && p[i].remaining > 0)
-                queues[0].push_back(i);
-        }
-
-        // A process in a lower queue is interrupted by a higher queue.
-        if (current != -1)
-        {
-            bool higherQueueReady = false;
-
-            for (int level = 0; level < currentLevel; level++)
-            {
-                if (!queues[level].empty())
-                {
-                    higherQueueReady = true;
-                    break;
-                }
-            }
-
-            if (higherQueueReady)
-            {
-                queues[currentLevel].push_front(current);
-                current = -1;
-                usedQuantum = 0;
-            }
-        }
-
-        if (current == -1)
-        {
-            for (int level = 0; level < LEVELS; level++)
-            {
-                if (!queues[level].empty())
-                {
-                    current = queues[level].front();
-                    queues[level].pop_front();
-                    currentLevel = level;
-                    usedQuantum = 0;
-                    break;
-                }
-            }
-        }
-
-        string column(processCount, ' ');
-        addReadyMarks(p, column, t, current);
-
-        if (current != -1)
-        {
-            if (p[current].firstStart == -1)
-                p[current].firstStart = t;
-
-            p[current].remaining--;
-            usedQuantum++;
-
-            if (p[current].remaining == 0)
-            {
-                p[current].finish = t + 1;
-                current = -1;
-                usedQuantum = 0;
-            }
-            else if (usedQuantum == quantumForLevel(currentLevel))
-            {
-                int nextLevel = min(currentLevel + 1, LEVELS - 1);
-                queues[nextLevel].push_back(current);
-                current = -1;
-                usedQuantum = 0;
-            }
-        }
-
-        saveColumn(timeline, column);
-    }
-
-    return {policy, p, timeline};
-}
-
-// 8. Aging
-Result runAging(Policy policy)
-{
-    vector<Process> p = makeProcesses();
-    vector<string> timeline;
-
-    int current = -1;
-    int usedQuantum = 0;
-    int q = max(1, policy.parameter);
-    int lastSelected = -1;
-
-    for (int t = 0; t < lastInstant; t++)
-    {
-        // Choose a new process whenever the previous time slice ends.
-        if (current == -1)
-        {
-            if (lastSelected != -1 && p[lastSelected].remaining > 0)
-                p[lastSelected].priority = p[lastSelected].service;
-
-            // Waiting processes become more important by one priority point.
-            for (int i = 0; i < processCount; i++)
-            {
-                if (p[i].arrival <= t && p[i].remaining > 0 &&
-                    i != lastSelected)
-                {
-                    p[i].priority++;
-                }
-            }
-
-            int highestPriority = numeric_limits<int>::min();
-
-            for (int i = 0; i < processCount; i++)
-            {
-                if (p[i].arrival <= t && p[i].remaining > 0)
-                    highestPriority = max(highestPriority, p[i].priority);
-            }
-
-            // Start searching after the last process to rotate equal priorities.
-            for (int offset = 1; offset <= processCount; offset++)
-            {
-                int i = (lastSelected + offset + processCount) % processCount;
-
-                if (p[i].arrival <= t && p[i].remaining > 0 &&
-                    p[i].priority == highestPriority)
-                {
-                    current = i;
-                    break;
-                }
-            }
-
-            usedQuantum = 0;
-            lastSelected = current;
-        }
-
-        string column(processCount, ' ');
-        addReadyMarks(p, column, t, current);
-
-        if (current != -1)
-        {
-            if (p[current].firstStart == -1)
-                p[current].firstStart = t;
-
-            p[current].remaining--;
-            usedQuantum++;
-
-            if (p[current].remaining == 0)
-            {
-                p[current].finish = t + 1;
-                lastSelected = current;
-                current = -1;
-                usedQuantum = 0;
-            }
-            else if (usedQuantum == q)
-            {
-                lastSelected = current;
-                current = -1;
-                usedQuantum = 0;
-            }
-        }
-
-        saveColumn(timeline, column);
-    }
-
-    return {policy, p, timeline};
-}
-
-string policyName(const Policy &policy)
-{
-    switch (policy.number)
+    switch (p.number)
     {
     case 1:
         return "FCFS";
     case 2:
-        return "RR-" + to_string(policy.parameter);
+        return "RR-" + to_string(p.param);
     case 3:
         return "SPN";
     case 4:
@@ -532,166 +71,502 @@ string policyName(const Policy &policy)
     case 7:
         return "FB-2i";
     case 8:
-        return "Aging-" + to_string(policy.parameter);
-    default:
-        return "Unknown";
+        return "Aging";
     }
+    return "?";
 }
 
-Result runPolicy(const Policy &policy)
+vector<Process> freshProcesses()
 {
+    vector<Process> list = originalProcesses;
+    for (auto &p : list)
+    {
+        p.remaining = p.service;
+        p.finish = -1;
+    }
+    return list;
+}
+
+int simulationLength(bool statsMode)
+{
+    if (!statsMode)
+        return lastInstant;
+    int latestArrival = 0;
+    int totalService = 0;
+    for (const auto &p : originalProcesses)
+    {
+        latestArrival = max(latestArrival, p.arrival);
+        totalService += p.service;
+    }
+    return max(lastInstant, latestArrival + totalService + 1);
+}
+
+void recordTick(const vector<Process> &procs, int time, int running,
+                vector<string> &timeline, bool neverFinishes = false)
+{
+    string column(n, ' ');
+    for (int i = 0; i < n; i++)
+    {
+        if (i == running)
+            column[i] = '*';
+        else if (procs[i].arrival <= time && (neverFinishes || procs[i].remaining > 0))
+            column[i] = '.';
+    }
+    timeline.push_back(column);
+}
+
+void runForOneTick(vector<Process> &procs, int i, int time)
+{
+    procs[i].remaining--;
+    if (procs[i].remaining == 0)
+        procs[i].finish = time + 1;
+}
+
+// 1. FCFS
+Result runFCFS(Policy policy, int length)
+{
+    vector<Process> procs = freshProcesses();
+    vector<string> timeline;
+    int current = -1;
+
+    for (int t = 0; t < length; t++)
+    {
+        if (current == -1 || procs[current].remaining == 0)
+        {
+            current = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (procs[i].arrival > t || procs[i].remaining <= 0)
+                    continue;
+                if (current == -1 || procs[i].arrival < procs[current].arrival)
+                    current = i;
+            }
+        }
+        recordTick(procs, t, current, timeline);
+        if (current != -1)
+            runForOneTick(procs, current, t);
+    }
+    return {policy, procs, timeline};
+}
+
+// 2. Round Robin
+Result runRR(Policy policy, int length)
+{
+    vector<Process> procs = freshProcesses();
+    vector<string> timeline;
+    deque<int> readyQueue;
+    int quantum = max(1, policy.param);
+    int current = -1;
+    int usedSlice = 0;
+    int preempted = -1;
+
+    for (int t = 0; t < length; t++)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            if (procs[i].arrival == t)
+                readyQueue.push_back(i);
+        }
+        if (preempted != -1)
+        {
+            readyQueue.push_back(preempted);
+            preempted = -1;
+        }
+        if (current == -1 && !readyQueue.empty())
+        {
+            current = readyQueue.front();
+            readyQueue.pop_front();
+            usedSlice = 0;
+        }
+
+        recordTick(procs, t, current, timeline);
+
+        if (current != -1)
+        {
+            runForOneTick(procs, current, t);
+            usedSlice++;
+            if (procs[current].remaining == 0)
+            {
+                current = -1;
+            }
+            else if (usedSlice == quantum)
+            {
+                preempted = current;
+                current = -1;
+            }
+        }
+    }
+    return {policy, procs, timeline};
+}
+
+// 3. SPN
+Result runSPN(Policy policy, int length)
+{
+    vector<Process> procs = freshProcesses();
+    vector<string> timeline;
+    int current = -1;
+
+    for (int t = 0; t < length; t++)
+    {
+        if (current == -1 || procs[current].remaining == 0)
+        {
+            current = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (procs[i].arrival > t || procs[i].remaining <= 0)
+                    continue;
+                if (current == -1 || procs[i].service < procs[current].service)
+                    current = i;
+            }
+        }
+        recordTick(procs, t, current, timeline);
+        if (current != -1)
+            runForOneTick(procs, current, t);
+    }
+    return {policy, procs, timeline};
+}
+
+// 4. SRT
+Result runSRT(Policy policy, int length)
+{
+    vector<Process> procs = freshProcesses();
+    vector<string> timeline;
+    int previous = -1;
+
+    for (int t = 0; t < length; t++)
+    {
+        int current = -1;
+        for (int i = 0; i < n; i++)
+        {
+            if (procs[i].arrival > t || procs[i].remaining <= 0)
+                continue;
+            if (current == -1 || procs[i].remaining < procs[current].remaining)
+                current = i;
+            else if (procs[i].remaining == procs[current].remaining && i == previous)
+                current = i;
+        }
+        recordTick(procs, t, current, timeline);
+        if (current != -1)
+            runForOneTick(procs, current, t);
+        previous = current;
+    }
+    return {policy, procs, timeline};
+}
+
+// 5. HRRN
+Result runHRRN(Policy policy, int length)
+{
+    vector<Process> procs = freshProcesses();
+    vector<string> timeline;
+    int current = -1;
+
+    for (int t = 0; t < length; t++)
+    {
+        if (current == -1 || procs[current].remaining == 0)
+        {
+            current = -1;
+            double bestRatio = -1.0;
+            for (int i = 0; i < n; i++)
+            {
+                if (procs[i].arrival > t || procs[i].remaining <= 0)
+                    continue;
+                double waited = t - procs[i].arrival;
+                double ratio = (waited + procs[i].service) / procs[i].service;
+                if (current == -1 || ratio > bestRatio)
+                {
+                    bestRatio = ratio;
+                    current = i;
+                }
+            }
+        }
+        recordTick(procs, t, current, timeline);
+        if (current != -1)
+            runForOneTick(procs, current, t);
+    }
+    return {policy, procs, timeline};
+}
+// 6 and 7. feedback
+Result runFeedback(Policy policy, int length)
+{
+    const int LEVELS = 40;
+    vector<Process> procs = freshProcesses();
+    vector<string> timeline;
+    vector<deque<int>> queues(LEVELS);
+    int current = -1;
+    int level = 0;
+    int usedSlice = 0;
+    int preempted = -1;
+    int preemptedLevel = 0;
+
+    for (int t = 0; t < length; t++)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            if (procs[i].arrival == t)
+                queues[0].push_back(i);
+        }
+
+        if (preempted != -1)
+        {
+            bool someoneWaiting = false;
+            for (int l = 0; l < LEVELS; l++)
+            {
+                if (!queues[l].empty())
+                    someoneWaiting = true;
+            }
+            int target = someoneWaiting ? min(preemptedLevel + 1, LEVELS - 1) : preemptedLevel;
+            queues[target].push_back(preempted);
+            preempted = -1;
+        }
+
+        if (current == -1)
+        {
+            for (int l = 0; l < LEVELS; l++)
+            {
+                if (!queues[l].empty())
+                {
+                    current = queues[l].front();
+                    queues[l].pop_front();
+                    level = l;
+                    usedSlice = 0;
+                    break;
+                }
+            }
+        }
+
+        recordTick(procs, t, current, timeline);
+
+        if (current != -1)
+        {
+            runForOneTick(procs, current, t);
+            usedSlice++;
+            int quantum = (policy.number == 6) ? 1 : (1 << min(level, 30));
+            if (procs[current].remaining == 0)
+            {
+                current = -1;
+            }
+            else if (usedSlice == quantum)
+            {
+                preempted = current;
+                preemptedLevel = level;
+                current = -1;
+            }
+        }
+    }
+    return {policy, procs, timeline};
+}
+
+// 8. Aging
+Result runAging(Policy policy, int length)
+{
+    vector<Process> procs = freshProcesses();
+    vector<string> timeline;
+    vector<int> priority(n, 0);
+    vector<int> arrivalOrder(n, 0);
+    vector<bool> isReady(n, false);
+    int quantum = max(1, policy.param);
+    int current = -1;
+    int usedSlice = 0;
+    int counter = 0;
+
+    for (int t = 0; t < length; t++)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            if (procs[i].arrival == t)
+            {
+                priority[i] = procs[i].service;
+                isReady[i] = true;
+                arrivalOrder[i] = counter++;
+            }
+        }
+
+        if (current == -1 || usedSlice == quantum)
+        {
+            int previous = current;
+            current = -1;
+
+            if (previous != -1)
+                priority[previous] = procs[previous].service;
+
+            for (int i = 0; i < n; i++)
+            {
+                if (isReady[i])
+                    priority[i]++;
+            }
+
+            if (previous != -1)
+            {
+                isReady[previous] = true;
+                arrivalOrder[previous] = counter++;
+            }
+
+            int best = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (!isReady[i])
+                    continue;
+                if (best == -1 || priority[i] > priority[best])
+                {
+                    best = i;
+                }
+                else if (priority[i] == priority[best])
+                {
+                    if (best == previous)
+                        best = i;
+                    else if (i != previous && arrivalOrder[i] < arrivalOrder[best])
+                        best = i;
+                }
+            }
+
+            if (best != -1)
+            {
+                current = best;
+                isReady[best] = false;
+                usedSlice = 0;
+            }
+        }
+
+        recordTick(procs, t, current, timeline, true);
+        if (current != -1)
+            usedSlice++;
+    }
+    return {policy, procs, timeline};
+}
+
+Result runPolicy(const Policy &policy, bool statsMode)
+{
+    int length = simulationLength(statsMode);
     switch (policy.number)
     {
     case 1:
-        return runFCFS(policy);
+        return runFCFS(policy, length);
     case 2:
-        return runRR(policy);
+        return runRR(policy, length);
     case 3:
-        return runSPN(policy);
+        return runSPN(policy, length);
     case 4:
-        return runSRT(policy);
+        return runSRT(policy, length);
     case 5:
-        return runHRRN(policy);
+        return runHRRN(policy, length);
     case 6:
     case 7:
-        return runFeedback(policy);
-    case 8:
-        return runAging(policy);
+        return runFeedback(policy, length);
     default:
-        return {policy, makeProcesses(), {}};
+        return runAging(policy, lastInstant);
     }
 }
 
-void printTrace()
+void printTrace(const Result &result)
 {
-    // . = ready process
-    // * = running process
-    // blank = not ready process
-    cout << "Time";
-    for (int t = 0; t < lastInstant; t++)
-        cout << setw(3) << t;
-    cout << "\n";
+    printf("%-6s", policyName(result.policy).c_str());
+    for (int t = 0; t <= lastInstant; t++)
+        printf("%d ", t % 10);
+    printf("\n");
 
-    for (const auto &result : results)
+    string line(2 * lastInstant + 8, '-');
+    printf("%s\n", line.c_str());
+
+    for (int i = 0; i < n; i++)
     {
-        cout << policyName(result.policy) << "\n";
-
-        for (int i = 0; i < processCount; i++)
-        {
-            cout << originalProcesses[i].name << "   ";
-
-            for (int t = 0; t < lastInstant; t++)
-                cout << setw(3) << result.timeline[t][i];
-
-            cout << "\n";
-        }
+        printf("%-6c|", originalProcesses[i].name);
+        for (int t = 0; t < lastInstant; t++)
+            printf("%c|", result.timeline[t][i]);
+        printf(" \n");
     }
+    printf("%s\n\n", line.c_str());
 }
 
-void printStats()
+void printStats(const Result &result)
 {
-    cout << fixed << setprecision(2);
+    printf("%s\n", policyName(result.policy).c_str());
 
-    for (const auto &result : results)
+    printf("%-11s|", "Process");
+    for (const auto &p : result.procs)
+        printf("  %c  |", p.name);
+
+    printf("\n%-11s|", "Arrival");
+    for (const auto &p : result.procs)
+        printf("%3d  |", p.arrival);
+
+    printf("\n%-11s|", "Service");
+    for (const auto &p : result.procs)
+        printf("%3d  |", p.service);
+
+    printf(" Mean|\n%-11s|", "Finish");
+    for (const auto &p : result.procs)
+        printf("%3d  |", p.finish);
+
+    printf("-----|\n%-11s|", "Turnaround");
+    double turnaroundSum = 0;
+    double normalizedSum = 0;
+    vector<double> normalized;
+    for (const auto &p : result.procs)
     {
-        cout << "\n"
-             << policyName(result.policy) << "\n";
-        cout << "Process  Arrival  Service  Finish  Turnaround  NormTurn\n";
-
-        double totalTurnaround = 0.0;
-        double totalNormTurn = 0.0;
-        int completed = 0;
-
-        for (const auto &p : result.processes)
-        {
-            if (p.finish == -1)
-                continue;
-
-            int turnaround = p.finish - p.arrival;
-            double normTurn = (double)turnaround / p.service;
-
-            cout << setw(7) << p.name
-                 << setw(9) << p.arrival
-                 << setw(9) << p.service
-                 << setw(8) << p.finish
-                 << setw(12) << turnaround
-                 << setw(10) << normTurn << "\n";
-
-            totalTurnaround += turnaround;
-            totalNormTurn += normTurn;
-            completed++;
-        }
-
-        if (completed > 0)
-        {
-            cout << "Average";
-            cout << setw(35) << totalTurnaround / completed
-                 << setw(10) << totalNormTurn / completed << "\n";
-        }
+        int turnaround = p.finish - p.arrival;
+        double ratio = (double)turnaround / p.service;
+        printf("%3d  |", turnaround);
+        turnaroundSum += turnaround;
+        normalizedSum += ratio;
+        normalized.push_back(ratio);
     }
+    printf("%5.2f|\n%-11s|", turnaroundSum / n, "NormTurn");
+
+    for (double ratio : normalized)
+        printf("%5.2f|", ratio);
+    printf("%5.2f|\n\n", normalizedSum / n);
+}
+
+void readInput(string &mode)
+{
+    string line;
+    getline(cin, mode);
+    mode = split(mode, ',')[0];
+
+    getline(cin, line);
+    for (const string &part : split(line, ','))
+    {
+        if (part.empty())
+            continue;
+        vector<string> pieces = split(part, '-');
+        Policy policy;
+        policy.number = stoi(pieces[0]);
+        policy.param = pieces.size() > 1 ? stoi(pieces[1]) : 0;
+        policies.push_back(policy);
+    }
+
+    cin >> lastInstant >> n;
+    for (int i = 0; i < n; i++)
+    {
+        string text;
+        cin >> text;
+        vector<string> fields = split(text, ',');
+        if (fields.size() < 3)
+            break;
+        Process p;
+        p.name = fields[0][0];
+        p.arrival = stoi(fields[1]);
+        p.service = stoi(fields[2]);
+        p.remaining = p.service;
+        p.finish = -1;
+        originalProcesses.push_back(p);
+    }
+    n = (int)originalProcesses.size();
 }
 
 int main()
 {
-    ios::sync_with_stdio(false);
-    cin.tie(nullptr);
+    string mode;
+    readInput(mode);
 
-    string line;
-
-    // read output mode.
-    if (!getline(cin, mode))
-        return 0;
-
-    // read the scheduling policies.
-    if (!getline(cin, line))
-        return 0;
-
-    vector<string> policyParts = split(line, ',');
-
-    for (const string &part : policyParts)
-    {
-        if (part.empty())
-            continue;
-
-        vector<string> values = split(part, '-');
-        Policy policy;
-        policy.number = stoi(values[0]);
-        policy.parameter = (values.size() > 1) ? stoi(values[1]) : 0;
-        policies.push_back(policy);
-    }
-
-    // read simulation length and number of processes.
-    if (!(cin >> lastInstant >> processCount))
-        return 0;
-
-    // read process information.
-    for (int i = 0; i < processCount; i++)
-    {
-        string processLine;
-        cin >> processLine;
-
-        vector<string> values = split(processLine, ',');
-
-        if (values.size() < 3)
-            return 0;
-
-        Process p;
-        p.name = values[0][0];
-        p.arrival = stoi(values[1]);
-        p.service = stoi(values[2]);
-        p.remaining = p.service;
-        p.priority = p.service;
-
-        originalProcesses.push_back(p);
-    }
-
+    bool statsMode = (mode == "stats");
     for (const Policy &policy : policies)
-        results.push_back(runPolicy(policy));
-
-    if (mode == "trace")
-        printTrace();
-    else if (mode == "stats")
-        printStats();
-
+    {
+        Result result = runPolicy(policy, statsMode);
+        if (statsMode)
+            printStats(result);
+        else
+            printTrace(result);
+    }
     return 0;
 }

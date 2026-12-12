@@ -8,3 +8,5 @@ lab6: main.cpp
 
 clean:
 	rm -f lab6
+
+.PHONY: all clean
